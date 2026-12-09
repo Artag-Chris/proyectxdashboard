@@ -367,3 +367,160 @@ export interface AppConfig {
   notifications: { channels: string[] };
   connectors: { enabled: string[]; implemented: string[] };
 }
+
+// ─── Social Memory Layer ─────────────────────────────────────────────────────
+
+export interface PublicationMetricSnapshot {
+  id: string;
+  publicationId: string;
+  snapshotDate: string;
+  windowLabel: string | null;
+  impressions: number;
+  uniqueReach: number | null;
+  likesReactions: number;
+  commentsCount: number;
+  sharesReposts: number;
+  savesCount: number | null;
+  linkClicks: number | null;
+  videoViews: number | null;
+  followsFromPost: number | null;
+  engagementRate: number;
+  source: string;
+}
+
+export interface SocialPublication {
+  id: string;
+  profileId: string;
+  contentPieceId: string | null;
+  slug: string | null;
+  platform: PlatformKey;
+  language: string;
+  format: string;
+  status: string;
+  publishedAt: string | null;
+  postUrl: string | null;
+  hookLine: string;
+  bodyCopy: string;
+  utmCampaign: string | null;
+  externalProjectUrl: string | null;
+  slideCount: number | null;
+  notes: string | null;
+  contentPiece?: { id: string; slug: string; title: string; pillar: string } | null;
+  snapshots?: PublicationMetricSnapshot[];
+  _count?: { qualitativeSignals: number };
+}
+
+export interface ContentPiece {
+  id: string;
+  profileId: string;
+  slug: string;
+  title: string;
+  pillar: string;
+  funnelStage: string;
+  engineeringNoteUrlEn: string | null;
+  engineeringNoteUrlEs: string | null;
+  originTrigger: string | null;
+  createdAt: string;
+  publications?: SocialPublication[];
+  _count?: { qualitativeSignals: number };
+}
+
+export interface QualitativeSignal {
+  id: string;
+  profileId: string;
+  signalDate: string;
+  channel: string;
+  publicationId: string | null;
+  contentPieceId: string | null;
+  engineeringNoteSlug: string | null;
+  actorName: string;
+  actorRoleCompany: string | null;
+  signalType: string;
+  rawExcerpt: string;
+  ourResponseSummary: string | null;
+  convertedToPieceId: string | null;
+  status: string;
+  contentPiece?: { id: string; slug: string; title: string } | null;
+  publication?: { id: string; hookLine: string; platform: string; postUrl: string | null } | null;
+}
+
+export interface DemographicsSummary {
+  snapshotDate: string | null;
+  platform: string | null;
+  leadershipPct: number;
+  rows: Array<{
+    id: string;
+    category: string;
+    segmentValue: string;
+    percentage: number;
+  }>;
+}
+
+export interface ImportAnalyticsResult {
+  importer: string;
+  platform: string;
+  sourceFile: string;
+  periodStart: string | null;
+  periodEnd: string | null;
+  daily: { inserted: number; updatedExisting: number; overlappingDates: string[] };
+  publications: {
+    createdPlaceholders: number;
+    snapshotsInserted: number;
+    snapshotsUpdatedExisting: number;
+  };
+  demographics: { inserted: number; updatedExisting: number };
+  warnings: string[];
+}
+
+export interface StrategyDigest {
+  as_of: string;
+  profile: { id: string; name: string };
+  accounts: Record<
+    string,
+    {
+      handle: string;
+      followers: number | null;
+      weekly_impressions_7d: number;
+      leadership_audience_pct: number | null;
+    }
+  >;
+  recent_publications: Array<{
+    id: string;
+    slug: string | null;
+    platform: string;
+    lang: string;
+    format: string;
+    pillar: string | null;
+    hook: string;
+    published_at: string | null;
+    utm_campaign: string | null;
+    latest_impressions: number | null;
+    latest_engagement_rate: number | null;
+  }>;
+  pending_cross_adaptations: Array<{
+    piece_id: string;
+    slug: string;
+    title: string;
+    pillar: string;
+    existing_languages: string[];
+    missing_languages: string[];
+  }>;
+  top_hooks_by_metric: Array<{
+    platform: string;
+    lang: string;
+    hook: string;
+    impressions: number;
+    saves: number;
+    engagement_rate: number;
+  }>;
+  high_value_signals_last_30d: Array<{
+    date: string;
+    channel: string;
+    actor: string;
+    role_company: string | null;
+    type: string;
+    status: string;
+    excerpt: string;
+    triggered_by: string | null;
+  }>;
+}

@@ -78,7 +78,8 @@ async function readError(res: Response): Promise<string> {
 }
 
 async function request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
+  const headers: Record<string, string> = isFormData ? {} : { "Content-Type": "application/json" };
   const session = getSocialSession();
   if (session.accessToken) headers.Authorization = `Bearer ${session.accessToken}`;
 
@@ -112,5 +113,7 @@ export const socialApi = {
     request<T>(path, { method: "POST", body: JSON.stringify(body ?? {}) }),
   patch: <T>(path: string, body: unknown) =>
     request<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
+  upload: <T>(path: string, formData: FormData) =>
+    request<T>(path, { method: "POST", body: formData }),
   del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
 };

@@ -3,7 +3,17 @@
 import { useEffect, useState } from "react";
 import { socialApi } from "@/lib/social-api";
 import { GoButton, LockedCard } from "@/lib/social-setup";
-import type { Growth, MetricSnapshot, ObjectiveGap, ObjectiveUnit, PerformanceReport, Profile, Usage } from "@/lib/social-types";
+import type {
+  DemographicsSummary,
+  Growth,
+  ImportAnalyticsResult,
+  MetricSnapshot,
+  ObjectiveGap,
+  ObjectiveUnit,
+  PerformanceReport,
+  Profile,
+  Usage,
+} from "@/lib/social-types";
 import {
   Badge,
   Button,
@@ -60,14 +70,23 @@ export default function SocialMetrics() {
   const { data: usage } = usePoll<Usage>(() => socialApi.get("/usage?days=30"), 60000);
   // El gap de objetivos lo calcula el harness (aritmética, sin IA): se puede refrescar sin
   // pensar en el gasto.
-  const { data: growth } = usePoll<Growth | null>(
+  const { data: growth, reload: reloadGrowth } = usePoll<Growth | null>(
     () => (profileId ? socialApi.get(`/profiles/${profileId}/growth?days=30`) : Promise.resolve(null)),
     30000,
+    [profileId],
+  );
+  const { data: demographics, reload: reloadDemographics } = usePoll<DemographicsSummary | null>(
+    () => (profileId ? socialApi.get(`/profiles/${profileId}/demographics`) : Promise.resolve(null)),
+    60000,
     [profileId],
   );
 
   const [snapshot, setSnapshot] = useState({ capturedAt: "", followers: "", reach: "", engagementRate: "" });
   const [csv, setCsv] = useState("");
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importPlatform, setImportPlatform] = useState("");
+  const [importDate, setImportDate] = useState("");
+  const [importResult, setImportResult] = useState<ImportAnalyticsResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -81,6 +100,8 @@ export default function SocialMetrics() {
       setMessage(ok);
       reloadSnapshots();
       reloadReports();
+      reloadGrowth();
+      reloadDemographics();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -118,6 +139,109 @@ export default function SocialMetrics() {
 
       <ErrorBox message={error} />
       {message && <p className="mt-2 text-sm text-emerald-700">{message}</p>}
+
+      {/* Importador de archivos oficiales (.xlsx de LinkedIn y reportes .pdf) */}
+      <Card className="mt-4">
+        <SectionTitle hint="LinkedIn .xlsx o reportes .pdf — fechas solapadas actualizan sin duplicar">
+          Importar archivo de analíticas (.xlsx / .pdf)
+        </SectionTitle>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Archivo (.xlsx o .pdf)">
+            <input
+              type="file"
+              accept=".xlsx,.xls,.pdf"
+              onChange={(e) => setImportFile(e.target.files?.[0] ?? null)}
+              className="block w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-700"
+            />
+          </Field>
+          <Field label="Red (opcional)" hint="si se deja vacío, se autodetecta">
+            <Select value={importPlatform} onChange={(e) => setImportPlatform(e.target.value)}>
+              <option value="">Autodetectar</option>
+              <option value="LINKEDIN">LinkedIn</option>
+              <option value="INSTAGRAM">Instagram</option>
+              <option value="YOUTUBE">YouTube</option>
+              <option value="TIKTOK">TikTok</option>
+            </Select>
+          </Field>
+          <Field label="Fecha de corte (opcional)" hint="útil si el PDF no trae fecha">
+            <Input
+              type="date"
+              value={importDate}
+              onChange={(e) => setImportDate(e.target.value)}
+            />
+          </Field>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button
+            disabled={busy || !profileId || !importFile}
+            onClick={() => {
+              if (!importFile || !profileId) return;
+              const formData = new FormData();
+              formData.append("file", importFile);
+              const qs = new URLSearchParams();
+              if (importPlatform) qs.set("platform", importPlatform);
+              if (importDate) qs.set("snapshotDate", importDate);
+              const suffix = qs.toString() ? `?${qs.toString()}` : "";
+              run(
+                "import-file",
+                async () => {
+                  const res = await socialApi.upload<ImportAnalyticsResult>(
+                    `/profiles/${profileId}/imports/analytics${suffix}`,
+                    formData,
+                  );
+                  setImportResult(res);
+                  setImportFile(null);
+                },
+                "Archivo importado sin duplicar fechas.",
+              );
+            }}
+          >
+            {busy ? "Importando…" : "Importar archivo"}
+          </Button>
+        </div>
+
+        {importResult && (
+          <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 text-xs text-zinc-700">
+            <div className="font-medium text-emerald-900">
+              {importResult.sourceFile} ({importResult.platform} · {importResult.periodStart ?? "?"} →{" "}
+              {importResult.periodEnd ?? "?"})
+            </div>
+            <div className="mt-1">
+              Días nuevos: <strong>{importResult.daily.inserted}</strong> · Días solapados actualizados sin
+              duplicar: <strong>{importResult.daily.updatedExisting}</strong> · Posts snapshots:{" "}
+              <strong>
+                +{importResult.publications.snapshotsInserted} / {importResult.publications.snapshotsUpdatedExisting}{" "}
+                act.
+              </strong>{" "}
+              · Demografía: <strong>+{importResult.demographics.inserted}</strong>
+            </div>
+            {importResult.warnings.length > 0 && (
+              <ul className="mt-1.5 list-disc pl-4 text-amber-800">
+                {importResult.warnings.map((w, idx) => (
+                  <li key={idx}>{w}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </Card>
+
+      {demographics && demographics.rows.length > 0 && (
+        <Card className="mt-4">
+          <SectionTitle
+            hint={`corte ${demographics.snapshotDate ?? ""} · ${demographics.platform ?? ""}`}
+          >
+            Demografía de audiencia — Liderazgo ejecutivo: {demographics.leadershipPct}%
+          </SectionTitle>
+          <div className="flex flex-wrap gap-2">
+            {demographics.rows.slice(0, 14).map((row) => (
+              <Badge key={row.id} tone={row.category === "seniority" ? "violet" : "zinc"}>
+                {row.category}: {row.segmentValue} ({row.percentage}%)
+              </Badge>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <Card className="mt-4">
         <SectionTitle hint="calculado sobre tu histórico: sin IA y sin costo">
