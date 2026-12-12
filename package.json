@@ -11,6 +11,8 @@
     "ats:verify": "node scripts/ats-verify.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "@react-pdf/renderer": "^4.9.0",
     "next": "16.2.12",
     "qrcode": "^1.5.4",

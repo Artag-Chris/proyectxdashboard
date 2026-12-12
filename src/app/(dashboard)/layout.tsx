@@ -18,6 +18,7 @@ const navItems = [
   { href: "/social", label: "Social Coach" },
   { href: "/docs", label: "Documentos" },
   { href: "/proxmox", label: "Proxmox" },
+  { href: "/storage", label: "Storage" },
 ];
 
 export default function DashboardLayout({
