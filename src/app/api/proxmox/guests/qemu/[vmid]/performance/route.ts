@@ -18,7 +18,7 @@ export async function GET(
       "echo '=== TOP 10 RAM PROCESSES ===' && ps aux --sort=-%mem | head -n 11",
       "echo '=== TOP 10 CPU PROCESSES ===' && ps aux --sort=-%cpu | head -n 11",
       "echo '=== FAILED SYSTEMD UNITS ===' && systemctl --failed --no-pager",
-      "echo '=== DOCKER ===' && (command -v docker >/dev/null && docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' || echo 'Docker no instalado')",
+      "echo '=== DOCKER DISK ===' && (command -v docker >/dev/null && docker system df || echo 'Docker no instalado')",
     ].join(" ; ");
 
     const proxmox = getProxmoxClient();

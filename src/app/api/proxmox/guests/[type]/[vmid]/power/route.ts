@@ -38,6 +38,7 @@ export async function POST(
     const body = (await req.json()) as {
       action?: string;
       waitForCompletion?: boolean;
+      forceProtected?: boolean;
     };
 
     const action = body.action?.trim();
@@ -48,6 +49,7 @@ export async function POST(
       );
     }
 
+    const forceProtected = Boolean(body.forceProtected);
     const proxmox = getProxmoxClient();
     let upid: string;
 
@@ -58,7 +60,12 @@ export async function POST(
           { status: 400 }
         );
       }
-      upid = await proxmox.qemuPowerAction(vmid, action as QemuPowerAction);
+      upid = await proxmox.qemuPowerAction(
+        vmid,
+        action as QemuPowerAction,
+        undefined,
+        forceProtected
+      );
     } else {
       if (!LXC_ACTIONS.has(action as LxcPowerAction)) {
         return NextResponse.json(
@@ -66,7 +73,12 @@ export async function POST(
           { status: 400 }
         );
       }
-      upid = await proxmox.lxcPowerAction(vmid, action as LxcPowerAction);
+      upid = await proxmox.lxcPowerAction(
+        vmid,
+        action as LxcPowerAction,
+        undefined,
+        forceProtected
+      );
     }
 
     const wait = body.waitForCompletion !== false;

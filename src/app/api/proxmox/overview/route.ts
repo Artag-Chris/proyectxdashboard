@@ -15,6 +15,7 @@ export async function GET() {
 
     return NextResponse.json({
       node: proxmox.defaultNode,
+      protectedVmids: [...proxmox.protectedVmids],
       nodeStatus,
       storage,
       guests,

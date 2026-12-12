@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Card, Empty, ErrorBox, Loading } from "@/lib/social-ui";
 import { proxmoxApi } from "@/lib/proxmox-api";
 import type {
+  DockerContainerInfo,
   ProxmoxGuest,
   ProxmoxOverviewResponse,
   ProxmoxTask,
@@ -11,9 +12,20 @@ import type {
 import { GuestConfigModal } from "@/components/proxmox/GuestConfigModal";
 import { GuestConsoleModal } from "@/components/proxmox/GuestConsoleModal";
 import { GuestSnapshotsModal } from "@/components/proxmox/GuestSnapshotsModal";
+import { CreateGuestModal } from "@/components/proxmox/CreateGuestModal";
+import { DockerTab } from "@/components/proxmox/DockerTab";
+import { IpMapAndMetricsTab } from "@/components/proxmox/IpMapAndMetricsTab";
+import { BackupsAndDisksTab } from "@/components/proxmox/BackupsAndDisksTab";
 import { MaintenanceTab } from "@/components/proxmox/MaintenanceTab";
+import { CommandPalette } from "@/components/proxmox/CommandPalette";
 
-type TabId = "guests" | "maintenance" | "tasks";
+type TabId =
+  | "guests"
+  | "docker"
+  | "network"
+  | "backups"
+  | "maintenance"
+  | "tasks";
 
 function fmtBytes(bytes?: number): string {
   if (!bytes || bytes <= 0) return "0 B";
@@ -41,13 +53,6 @@ function barColor(pct: number): string {
   return "bg-emerald-500";
 }
 
-function isTunnelGuest(guest: ProxmoxGuest): boolean {
-  return (
-    guest.vmid === 100 ||
-    (guest.name ?? "").toLowerCase().includes("cloudflared")
-  );
-}
-
 export default function ProxmoxPage() {
   const [data, setData] = useState<ProxmoxOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,6 +68,11 @@ export default function ProxmoxPage() {
   const [configGuest, setConfigGuest] = useState<ProxmoxGuest | null>(null);
   const [consoleGuest, setConsoleGuest] = useState<ProxmoxGuest | null>(null);
   const [snapshotGuest, setSnapshotGuest] = useState<ProxmoxGuest | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [cachedContainers, setCachedContainers] = useState<DockerContainerInfo[]>(
+    []
+  );
 
   const [taskLogModal, setTaskLogModal] = useState<{
     task: ProxmoxTask;
@@ -79,6 +89,18 @@ export default function ProxmoxPage() {
     const t = setTimeout(() => setToast(null), 5000);
     return () => clearTimeout(t);
   }, [toast]);
+
+  // Ctrl+K / Cmd+K shortcut
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const loadOverview = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -125,13 +147,15 @@ export default function ProxmoxPage() {
   }, [autoRefresh, loadOverview]);
 
   const handlePowerAction = async (guest: ProxmoxGuest, action: string) => {
-    const tunnelWarning = isTunnelGuest(guest);
-    if (tunnelWarning && (action === "shutdown" || action === "stop" || action === "reboot")) {
-      const ok = window.confirm(
-        `⚠️ ADVERTENCIA CRÍTICA: ${guest.type.toUpperCase()} ${guest.vmid} (${guest.name}) mantiene el túnel Cloudflare hacia Proxmox.\n\nSi lo apagas o reinicias remotamente podrías perder el acceso a este panel.\n\n¿Seguro que deseas ejecutar "${action}"?`
+    if (guest.protected && (action === "shutdown" || action === "stop")) {
+      showToast(
+        `🔒 ${guest.type.toUpperCase()} ${guest.vmid} está protegida (PROTECTED_VMIDS) para evitar cortar el acceso remoto.`,
+        true
       );
-      if (!ok) return;
-    } else if (action === "shutdown" || action === "stop") {
+      return;
+    }
+
+    if (action === "shutdown" || action === "stop") {
       const ok = window.confirm(
         `¿Seguro que deseas apagar ${guest.type.toUpperCase()} ${guest.vmid} (${guest.name || "sin-nombre"})?`
       );
@@ -144,6 +168,53 @@ export default function ProxmoxPage() {
     try {
       await proxmoxApi.powerAction(guest.type, guest.vmid, action);
       showToast(`Acción "${action}" completada en ${guest.vmid}.`);
+      await loadOverview(true);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), true);
+    } finally {
+      setBusyGuestKey(null);
+    }
+  };
+
+  const handleCloneGuest = async (guest: ProxmoxGuest) => {
+    const newName = window.prompt(
+      `Nombre para el clon de ${guest.type.toUpperCase()} ${guest.vmid} (${guest.name || "guest"}):`,
+      `${guest.name || "guest"}-clone`
+    );
+    if (!newName?.trim()) return;
+
+    const key = `${guest.type}-${guest.vmid}`;
+    setBusyGuestKey(key);
+    showToast(`Clonando ${guest.vmid} como "${newName.trim()}"...`);
+    try {
+      const res = await proxmoxApi.cloneGuest(guest.type, guest.vmid, {
+        name: newName.trim(),
+        full: true,
+      });
+      showToast(`Clon creado con VMID ${res.newid} (${newName.trim()}).`);
+      await loadOverview(true);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), true);
+    } finally {
+      setBusyGuestKey(null);
+    }
+  };
+
+  const handleDeleteGuest = async (guest: ProxmoxGuest) => {
+    if (guest.protected) {
+      showToast(`🔒 ${guest.vmid} está protegida y no puede eliminarse.`, true);
+      return;
+    }
+    const ok = window.confirm(
+      `⚠️ ¿ELIMINAR permanentemente ${guest.type.toUpperCase()} ${guest.vmid} (${guest.name || "sin-nombre"}) y sus discos? Esta acción no se puede deshacer.`
+    );
+    if (!ok) return;
+
+    const key = `${guest.type}-${guest.vmid}`;
+    setBusyGuestKey(key);
+    try {
+      await proxmoxApi.deleteGuest(guest.type, guest.vmid, false);
+      showToast(`${guest.type.toUpperCase()} ${guest.vmid} eliminado.`);
       await loadOverview(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err), true);
@@ -170,6 +241,10 @@ export default function ProxmoxPage() {
     }
   };
 
+  const dockerVmId =
+    data?.guests.find((g) => g.type === "qemu" && g.status === "running")?.vmid ??
+    104;
+
   const st = data?.nodeStatus;
   const cpuPct = (st?.cpu ?? 0) * 100;
   const memPct = st?.memory?.total ? (st.memory.used / st.memory.total) * 100 : 0;
@@ -181,7 +256,7 @@ export default function ProxmoxPage() {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span
               className={`h-2.5 w-2.5 rounded-full ${
                 error ? "bg-red-500" : data ? "bg-emerald-500" : "bg-amber-400"
@@ -191,16 +266,21 @@ export default function ProxmoxPage() {
               Proxmox Control Center
             </h1>
             {data?.node && <Badge tone="blue">{data.node}</Badge>}
+            <Badge tone="zinc">v2.0</Badge>
           </div>
           <p className="mt-1 text-xs text-zinc-500">
             {st
               ? `PVE ${st.pveversion?.split("/")[1] || ""} · Uptime ${fmtUptime(st.uptime)} · ${
                   st.cpuinfo?.model || ""
                 }`
-              : "Administración de nodo, VMs, contenedores LXC, Guest Agent y mantenimiento APT."}
+              : "Administración de nodo, VMs, LXC, Docker, Mapa de IPs, RRD, Backups y APT."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" onClick={() => setPaletteOpen(true)}>
+            ⌘K Buscar
+          </Button>
+          <Button onClick={() => setCreateOpen(true)}>+ Crear VM / LXC</Button>
           <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-600">
             <input
               type="checkbox"
@@ -339,12 +419,15 @@ export default function ProxmoxPage() {
           )}
 
           {/* Tabs */}
-          <div className="flex flex-wrap gap-2 border-b border-zinc-200 pb-2">
+          <div className="flex flex-wrap gap-1.5 border-b border-zinc-200 pb-2">
             {(
               [
                 { id: "guests", label: `VMs y LXC (${data.guests.length})` },
+                { id: "docker", label: `Docker & Servicios (VM ${dockerVmId})` },
+                { id: "network", label: "Mapa de IPs & Gráficas" },
+                { id: "backups", label: "Backups & Discos" },
                 { id: "maintenance", label: "Mantenimiento & APT" },
-                { id: "tasks", label: `Tareas Recientes (${data.tasks.length})` },
+                { id: "tasks", label: `Tareas (${data.tasks.length})` },
               ] as const
             ).map((t) => (
               <button
@@ -377,7 +460,6 @@ export default function ProxmoxPage() {
                   const ipText = g.ips.length > 0 ? g.ips.join(", ") : "Sin IP detectada";
                   const guestKey = `${g.type}-${g.vmid}`;
                   const busy = busyGuestKey === guestKey;
-                  const tunnel = isTunnelGuest(g);
 
                   return (
                     <Card key={guestKey} className="flex flex-col justify-between gap-3">
@@ -395,7 +477,9 @@ export default function ProxmoxPage() {
                                 {g.name || "sin-nombre"}
                               </span>
                               {g.agentReady && <Badge tone="emerald">Guest Agent</Badge>}
-                              {tunnel && <Badge tone="amber">Túnel Cloudflare</Badge>}
+                              {g.protected && (
+                                <Badge tone="amber">🔒 Protegida</Badge>
+                              )}
                             </div>
                             <p className="mt-1 font-mono text-xs text-zinc-500">
                               IP: {ipText}
@@ -422,7 +506,7 @@ export default function ProxmoxPage() {
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap gap-2 pt-1">
+                      <div className="flex flex-wrap gap-1.5 pt-1">
                         {!running && (
                           <Button
                             className="px-2.5 py-1.5 text-xs"
@@ -446,7 +530,12 @@ export default function ProxmoxPage() {
                           <Button
                             variant="danger"
                             className="px-2.5 py-1.5 text-xs"
-                            disabled={busy}
+                            disabled={busy || g.protected}
+                            title={
+                              g.protected
+                                ? "Protegida contra apagado remoto (PROTECTED_VMIDS)"
+                                : "Apagar"
+                            }
                             onClick={() => handlePowerAction(g, "shutdown")}
                           >
                             ⏻ Apagar
@@ -466,15 +555,33 @@ export default function ProxmoxPage() {
                           disabled={busy}
                           onClick={() => setSnapshotGuest(g)}
                         >
-                          Snapshots
+                          Snapshot
                         </Button>
+                        <Button
+                          variant="secondary"
+                          className="px-2.5 py-1.5 text-xs"
+                          disabled={busy}
+                          onClick={() => handleCloneGuest(g)}
+                        >
+                          Clonar
+                        </Button>
+                        {!running && !g.protected && (
+                          <Button
+                            variant="danger"
+                            className="px-2.5 py-1.5 text-xs"
+                            disabled={busy}
+                            onClick={() => handleDeleteGuest(g)}
+                          >
+                            Eliminar
+                          </Button>
+                        )}
                         {g.type === "qemu" && running && (
                           <Button
                             className="px-2.5 py-1.5 text-xs"
                             disabled={busy}
                             onClick={() => setConsoleGuest(g)}
                           >
-                            ⌘ Consola &amp; Servicios
+                            ⌘ Consola
                           </Button>
                         )}
                       </div>
@@ -483,6 +590,28 @@ export default function ProxmoxPage() {
                 })
               )}
             </div>
+          )}
+
+          {/* Tab: Docker & Servicios */}
+          {activeTab === "docker" && (
+            <DockerTab
+              vmid={dockerVmId}
+              onSuccess={(msg) => showToast(msg)}
+              onError={(msg) => showToast(msg, true)}
+              onContainersLoaded={setCachedContainers}
+            />
+          )}
+
+          {/* Tab: Mapa de IPs & Gráficas */}
+          {activeTab === "network" && <IpMapAndMetricsTab />}
+
+          {/* Tab: Backups & Discos */}
+          {activeTab === "backups" && (
+            <BackupsAndDisksTab
+              guests={data.guests}
+              onSuccess={(msg) => showToast(msg)}
+              onError={(msg) => showToast(msg, true)}
+            />
           )}
 
           {/* Tab: Maintenance */}
@@ -575,6 +704,37 @@ export default function ProxmoxPage() {
         onClose={() => setSnapshotGuest(null)}
         onSuccess={(msg) => showToast(msg)}
         onError={(msg) => showToast(msg, true)}
+      />
+
+      <CreateGuestModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onSuccess={(msg) => {
+          showToast(msg);
+          loadOverview(true);
+        }}
+        onError={(msg) => showToast(msg, true)}
+      />
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        guests={data?.guests ?? []}
+        containers={cachedContainers}
+        onSwitchTab={setActiveTab}
+        onOpenCreate={() => setCreateOpen(true)}
+        onOpenConsole={setConsoleGuest}
+        onOpenConfig={setConfigGuest}
+        onOpenSnapshots={setSnapshotGuest}
+        onDockerRestart={async (containerName) => {
+          showToast(`Reiniciando contenedor Docker "${containerName}"...`);
+          try {
+            await proxmoxApi.dockerAction(dockerVmId, containerName, "restart");
+            showToast(`Contenedor "${containerName}" reiniciado.`);
+          } catch (err) {
+            showToast(err instanceof Error ? err.message : String(err), true);
+          }
+        }}
       />
 
       {taskLogModal && (

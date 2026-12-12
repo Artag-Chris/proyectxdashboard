@@ -11,6 +11,8 @@ export type QemuPowerAction =
 
 export type LxcPowerAction = "start" | "stop" | "shutdown" | "reboot";
 
+export type RrdTimeframe = "hour" | "day" | "week" | "month" | "year";
+
 export interface ProxmoxNodeStatus {
   cpu?: number;
   uptime?: number;
@@ -66,6 +68,7 @@ export interface ProxmoxGuest {
   uptime?: number;
   ips: string[];
   agentReady: boolean;
+  protected: boolean;
 }
 
 export interface ProxmoxTask {
@@ -81,6 +84,7 @@ export interface ProxmoxTask {
 
 export interface ProxmoxOverviewResponse {
   node: string;
+  protectedVmids: number[];
   nodeStatus: ProxmoxNodeStatus;
   storage: ProxmoxStorage[];
   guests: ProxmoxGuest[];
@@ -98,6 +102,7 @@ export interface ProxmoxSnapshot {
 export interface ProxmoxGuestDetails {
   vmid: number;
   type: GuestType;
+  protected: boolean;
   status: Record<string, unknown>;
   config: Record<string, unknown>;
   snapshots: ProxmoxSnapshot[];
@@ -142,4 +147,81 @@ export interface ProxmoxAptUpdateItem {
   Version: string;
   Origin?: string;
   Description?: string;
+}
+
+// ==================== v2.0 Types ====================
+
+export interface DockerContainerInfo {
+  id: string;
+  name: string;
+  image: string;
+  status: string;
+  state: string;
+  ports: string;
+  runningFor?: string;
+  cpuPerc?: string;
+  memUsage?: string;
+  memPerc?: string;
+  netIO?: string;
+}
+
+export interface ComposeStackInfo {
+  Name: string;
+  Status: string;
+  ConfigFiles: string;
+}
+
+export interface StorageContentItem {
+  volid: string;
+  content: string;
+  format?: string;
+  size?: number;
+  ctime?: number;
+  vmid?: number;
+  notes?: string;
+}
+
+export interface ApplianceItem {
+  template: string;
+  os?: string;
+  version?: string;
+  section?: string;
+  headline?: string;
+}
+
+export interface IpMapEntry {
+  vmid: number;
+  name: string;
+  type: string;
+  status: string;
+  ips: string[];
+  protected: boolean;
+}
+
+export interface IpMapResponse {
+  entries: IpMapEntry[];
+  conflicts: Array<{ ip: string; vmids: number[] }>;
+}
+
+export interface RrdPoint {
+  time: number;
+  cpu?: number;
+  maxcpu?: number;
+  memused?: number;
+  memtotal?: number;
+  netin?: number;
+  netout?: number;
+  loadavg?: number;
+}
+
+export interface NodeDiskInfo {
+  devpath: string;
+  model?: string;
+  serial?: string;
+  size?: number;
+  type?: string;
+  health?: string;
+  used?: string;
+  vendor?: string;
+  wearout?: number | string;
 }

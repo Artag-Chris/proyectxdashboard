@@ -7,6 +7,7 @@ import {
 } from "@/lib/proxmox-server";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function GET(
   _req: Request,
@@ -17,6 +18,7 @@ export async function GET(
     const type = parseGuestType(rawType);
     const vmid = parseVmid(rawVmid);
     const proxmox = getProxmoxClient();
+    const isProtected = proxmox.isProtected(vmid);
 
     if (type === "qemu") {
       const [status, config, snapshots] = await Promise.all([
@@ -35,6 +37,7 @@ export async function GET(
       return NextResponse.json({
         vmid,
         type,
+        protected: isProtected,
         status,
         config,
         snapshots,
@@ -46,8 +49,38 @@ export async function GET(
         proxmox.getLxcConfig(vmid),
         proxmox.listLxcSnapshots(vmid),
       ]);
-      return NextResponse.json({ vmid, type, status, config, snapshots });
+      return NextResponse.json({
+        vmid,
+        type,
+        protected: isProtected,
+        status,
+        config,
+        snapshots,
+      });
     }
+  } catch (err) {
+    return jsonError(err);
+  }
+}
+
+export async function DELETE(
+  req: Request,
+  context: { params: Promise<{ type: string; vmid: string }> }
+) {
+  try {
+    const { type: rawType, vmid: rawVmid } = await context.params;
+    const type = parseGuestType(rawType);
+    const vmid = parseVmid(rawVmid);
+    const { searchParams } = new URL(req.url);
+    const forceProtected = searchParams.get("forceProtected") === "true";
+
+    const proxmox = getProxmoxClient();
+    const upid = await proxmox.deleteGuest(type, vmid, {
+      purge: true,
+      forceProtected,
+    });
+    const status = await proxmox.waitForTask(upid, undefined, 50_000);
+    return NextResponse.json({ ok: true, upid, status });
   } catch (err) {
     return jsonError(err);
   }
