@@ -6,12 +6,16 @@ const API_PROXY_TARGET =
 const nextConfig: NextConfig = {
   serverExternalPackages: [],
   async rewrites() {
-    return [
-      {
-        source: "/api/:path*",
-        destination: `${API_PROXY_TARGET}/:path*`,
-      },
-    ];
+    return {
+      beforeFiles: [],
+      afterFiles: [],
+      fallback: [
+        {
+          source: "/api/:path*",
+          destination: `${API_PROXY_TARGET}/:path*`,
+        },
+      ],
+    };
   },
 };
 
