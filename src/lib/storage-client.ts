@@ -1,11 +1,16 @@
 import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
   CreateBucketCommand,
+  CreateMultipartUploadCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   ListBucketsCommand,
   ListObjectsV2Command,
+  PutBucketCorsCommand,
   PutObjectCommand,
   S3Client,
+  UploadPartCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
@@ -53,6 +58,26 @@ export function storageJsonError(err: unknown, status = 500) {
   return NextResponse.json({ error: message }, { status: code });
 }
 
+export async function ensureBucketCors(bucket: string) {
+  const s3 = getS3Client();
+  await s3.send(
+    new PutBucketCorsCommand({
+      Bucket: bucket,
+      CORSConfiguration: {
+        CORSRules: [
+          {
+            AllowedHeaders: ["*"],
+            AllowedMethods: ["GET", "PUT", "POST", "DELETE", "HEAD"],
+            AllowedOrigins: ["*"],
+            ExposeHeaders: ["ETag"],
+            MaxAgeSeconds: 3600,
+          },
+        ],
+      },
+    })
+  );
+}
+
 export async function listBuckets() {
   const s3 = getS3Client();
   const res = await s3.send(new ListBucketsCommand({}));
@@ -71,6 +96,11 @@ export async function createBucket(name: string) {
   }
   const s3 = getS3Client();
   await s3.send(new CreateBucketCommand({ Bucket: clean }));
+  try {
+    await ensureBucketCors(clean);
+  } catch {
+    // non-fatal
+  }
   return clean;
 }
 
@@ -165,4 +195,77 @@ export async function getPresignedUploadUrl(
     }),
     { expiresIn }
   );
+}
+
+// ---------- Multipart Upload (for large files > 90 MB) ----------
+export async function initMultipartUpload(
+  bucket: string,
+  key: string,
+  contentType = "application/octet-stream"
+) {
+  const s3 = getS3Client();
+  const res = await s3.send(
+    new CreateMultipartUploadCommand({
+      Bucket: bucket,
+      Key: key,
+      ContentType: contentType,
+    })
+  );
+  if (!res.UploadId) throw new Error("No se obtuvo UploadId del servidor S3.");
+  return { uploadId: res.UploadId, bucket, key };
+}
+
+export async function getPresignedPartUrl(
+  bucket: string,
+  key: string,
+  uploadId: string,
+  partNumber: number
+) {
+  const s3 = getS3Client();
+  return getSignedUrl(
+    s3,
+    new UploadPartCommand({
+      Bucket: bucket,
+      Key: key,
+      UploadId: uploadId,
+      PartNumber: partNumber,
+    }),
+    { expiresIn: 900 }
+  );
+}
+
+export async function completeMultipartUpload(
+  bucket: string,
+  key: string,
+  uploadId: string,
+  parts: Array<{ PartNumber: number; ETag: string }>
+) {
+  const s3 = getS3Client();
+  await s3.send(
+    new CompleteMultipartUploadCommand({
+      Bucket: bucket,
+      Key: key,
+      UploadId: uploadId,
+      MultipartUpload: {
+        Parts: parts.sort((a, b) => a.PartNumber - b.PartNumber),
+      },
+    })
+  );
+  return { ok: true, bucket, key };
+}
+
+export async function abortMultipartUpload(
+  bucket: string,
+  key: string,
+  uploadId: string
+) {
+  const s3 = getS3Client();
+  await s3.send(
+    new AbortMultipartUploadCommand({
+      Bucket: bucket,
+      Key: key,
+      UploadId: uploadId,
+    })
+  );
+  return { ok: true };
 }

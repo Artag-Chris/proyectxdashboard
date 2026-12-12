@@ -46,6 +46,10 @@ export default function StoragePage() {
   const [loadingBuckets, setLoadingBuckets] = useState(true);
   const [loadingObjects, setLoadingObjects] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{
+    fileName: string;
+    pct: number;
+  } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(
@@ -151,7 +155,10 @@ export default function StoragePage() {
     let okCount = 0;
     try {
       for (const f of arr) {
-        await storageApi.uploadFile(activeBucket, prefix, f);
+        setUploadProgress({ fileName: f.name, pct: 0 });
+        await storageApi.uploadFile(activeBucket, prefix, f, (pct) => {
+          setUploadProgress({ fileName: f.name, pct });
+        });
         okCount++;
       }
       showToast(
@@ -164,6 +171,7 @@ export default function StoragePage() {
       showToast(err instanceof Error ? err.message : String(err), true);
     } finally {
       setUploading(false);
+      setUploadProgress(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
@@ -321,12 +329,22 @@ export default function StoragePage() {
           }`}
         >
           <p className="text-sm font-medium text-zinc-700">
-            {uploading
-              ? "Subiendo archivos a Storage S3..."
-              : `Arrastra imágenes o documentos aquí para subir a "${activeBucket}/${prefix}"`}
+            {uploadProgress
+              ? `Subiendo "${uploadProgress.fileName}" — ${uploadProgress.pct}%`
+              : uploading
+                ? "Subiendo archivos a Storage S3..."
+                : `Arrastra imágenes, documentos o archivos pesados aquí para subir a "${activeBucket}/${prefix}"`}
           </p>
+          {uploadProgress && (
+            <div className="mx-auto mt-2.5 h-2 max-w-md overflow-hidden rounded-full bg-zinc-200">
+              <div
+                className="h-full rounded-full bg-emerald-600 transition-all"
+                style={{ width: `${uploadProgress.pct}%` }}
+              />
+            </div>
+          )}
           <p className="mt-1 text-xs text-zinc-400">
-            Soporta imágenes (PNG, JPG, WebP, SVG), PDFs, Word, Excel, ZIP y cualquier archivo.
+            Subida directa S3 + multipart automática para archivos pesados (videos, ZIPs, PDFs, backups de varios GB).
           </p>
         </div>
       )}
