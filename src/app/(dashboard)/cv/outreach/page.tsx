@@ -279,6 +279,52 @@ export default function CvOutreachPage() {
     }
   }
 
+  function buildExternalAiPrompt(draft: OutreachDraftItem): string {
+    const hooks = (draft.company.evidenceHooks ?? [])
+      .map((h) => `- ${h.fact} (Fuente: ${h.url})`)
+      .join("\n");
+    const gaps = (draft.company.honestGaps ?? []).map((g) => g.skill).join(", ");
+    const langLabel = draft.language === "es" ? "español natural y directo" : "natural, direct English";
+
+    return [
+      `Actúa como un editor experto de correos técnicos en frío (cold outreach).`,
+      `Redacta un correo humano, breve y sin clichés de ventas en ${langLabel}.`,
+      ``,
+      `REGLAS ESTRICTAS:`,
+      `- Máximo 120 palabras en el cuerpo (hard limit < 140).`,
+      `- NO inventes experiencia ni datos que no estén abajo.`,
+      `- Menciona 1 hecho real de la empresa tomado de los evidence hooks (ignora texto basura de portales como "Descripción de la oferta" o "A convenir").`,
+      `- Si hay honest gaps, menciona máximo 1 línea transparente (sin sonar negativo).`,
+      `- Incluye este link exacto: ${draft.artagCaseStudyUrl ?? "https://www.artagdev.com.co/case-studies?utm_source=cold_email&utm_campaign=cv_harness_q1_2027"}`,
+      `- Devuelve únicamente:`,
+      `  Asunto: ...`,
+      `  Cuerpo:`,
+      `  ...`,
+      ``,
+      `EMPRESA: ${draft.company.companyName} (${draft.company.domain})`,
+      `CONTACTO: ${draft.company.contactName ?? "Equipo técnico"} ${draft.company.contactRole ? `(${draft.company.contactRole})` : ""}`,
+      `EVIDENCE HOOKS:`,
+      hooks || "(sin hooks)",
+      `HONEST GAPS: ${gaps || "ninguno"}`,
+      ``,
+      `MI PERFIL REAL (Christian Henao — Colombia / LATAM):`,
+      `- Senior Full-Stack & AI Systems Engineer (TypeScript, NestJS, PostgreSQL/pgvector, Redis/BullMQ, Next.js, Rust).`,
+      `- Caso 1: Atiende — agente IA multicanal en producción con deduplicación de webhooks, caching semántico (~30% menos costo LLM) y handoff humano.`,
+      `- Caso 2: Doc Harness / WhatsApp Ops — flujos IA estructurados y sistemas en tiempo real (1.000+ mensajes diarios).`,
+      `- LinkedIn: linkedin.com/in/artag`,
+    ].join("\n");
+  }
+
+  function copyExternalAiPrompt(draft: OutreachDraftItem) {
+    const prompt = buildExternalAiPrompt(draft);
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(prompt);
+      setMessage(
+        `Prompt copiado para ${draft.company.companyName}. Pégalo en ChatGPT/Gemini, copia la respuesta y pégala en el borrador.`,
+      );
+    }
+  }
+
   async function downloadSocials(format: "json" | "csv", segment?: string) {
     setError(null);
     setMessage(null);
@@ -605,6 +651,14 @@ export default function CvOutreachPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       {isPending && (
                         <>
+                          <button
+                            type="button"
+                            onClick={() => copyExternalAiPrompt(draft)}
+                            className="rounded-lg border border-violet-300 bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-800 hover:bg-violet-100"
+                            title="Copiar contexto + prompt listo para pegar en ChatGPT/Gemini gratis"
+                          >
+                            Copiar prompt para ChatGPT
+                          </button>
                           <button
                             disabled={busyId === draft.id || overLimit}
                             onClick={() =>
