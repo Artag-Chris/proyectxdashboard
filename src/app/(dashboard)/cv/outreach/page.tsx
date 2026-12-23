@@ -309,10 +309,16 @@ export default function CvOutreachPage() {
       `HONEST GAPS: ${gaps || "ninguno"}`,
       ``,
       `MI PERFIL REAL (Christian Henao — Colombia / LATAM):`,
-      `- Senior Full-Stack & AI Systems Engineer (TypeScript, NestJS, PostgreSQL/pgvector, Redis/BullMQ, Next.js, Rust).`,
-      `- Caso 1: Atiende — agente IA multicanal en producción con deduplicación de webhooks, caching semántico (~30% menos costo LLM) y handoff humano.`,
+      `- Si tienes búsqueda/navegación web, revisa primero mi portafolio y GitHub para confirmar exactamente qué tecnologías y proyectos reales uso:`,
+      `  • Portafolio: https://www.artagdev.com.co`,
+      `  • GitHub: https://github.com/Artag-Chris`,
+      `  • LinkedIn: https://www.linkedin.com/in/artag`,
+      `- Rol: Senior Full-Stack & AI Systems Engineer (America/Bogota).`,
+      `- Stack confirmado en producción: TypeScript, JavaScript, Node.js, NestJS, Express, React, Next.js, PostgreSQL, pgvector, Prisma, Redis, BullMQ, Docker, Rust, LLMs / AI Agents / RAG / Semantic Caching, WhatsApp / Webhooks, Vitest / Jest, CI/CD, Linux / Nginx.`,
+      `- Caso 1: Atiende — agente IA multicanal en producción (NestJS, PostgreSQL/pgvector, BullMQ/Redis) con deduplicación de webhooks, caching semántico (~30% menos costo LLM) y handoff humano.`,
       `- Caso 2: Doc Harness / WhatsApp Ops — flujos IA estructurados y sistemas en tiempo real (1.000+ mensajes diarios).`,
-      `- LinkedIn: linkedin.com/in/artag`,
+      `- Caso 3: CV Harness — pipeline de IA event-driven (NestJS, Rust scraper, PostgreSQL/pgvector, BullMQ/Redis) con control de presupuesto LLM.`,
+      `- Regla extra: NO inventes tecnologías ni afirmes experiencia en producción en los honest gaps; cruza con mi GitHub / artagdev.com.co.`,
     ].join("\n");
   }
 
