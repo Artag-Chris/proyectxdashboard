@@ -150,6 +150,7 @@ export default function CvOutreachPage() {
   const [edits, setEdits] = useState<
     Record<string, { subject: string; bodyText: string }>
   >({});
+  const [contactEdits, setContactEdits] = useState<Record<string, string>>({});
 
   // Global importer
   const [globalText, setGlobalText] = useState("");
@@ -313,6 +314,25 @@ export default function CvOutreachPage() {
       `- Caso 2: Doc Harness / WhatsApp Ops — flujos IA estructurados y sistemas en tiempo real (1.000+ mensajes diarios).`,
       `- LinkedIn: linkedin.com/in/artag`,
     ].join("\n");
+  }
+
+  function openInGmail(
+    toEmail: string,
+    subject: string,
+    bodyText: string,
+  ) {
+    const params = new URLSearchParams({
+      view: "cm",
+      fs: "1",
+      to: toEmail.trim(),
+      su: subject,
+      body: bodyText,
+    });
+    window.open(
+      `https://mail.google.com/mail/?${params.toString()}`,
+      "_blank",
+      "noopener,noreferrer",
+    );
   }
 
   function copyExternalAiPrompt(draft: OutreachDraftItem) {
@@ -621,6 +641,49 @@ export default function CvOutreachPage() {
                       </div>
                     )}
 
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs">
+                      <span className="font-medium text-zinc-600">Correo:</span>
+                      <input
+                        type="email"
+                        placeholder="talento@empresa.com"
+                        value={
+                          contactEdits[draft.company.id] ??
+                          draft.company.contactEmail ??
+                          ""
+                        }
+                        onChange={(e) =>
+                          setContactEdits((prev) => ({
+                            ...prev,
+                            [draft.company.id]: e.target.value,
+                          }))
+                        }
+                        className="min-w-[220px] flex-1 rounded border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-800"
+                      />
+                      <button
+                        type="button"
+                        disabled={busyId === draft.company.id}
+                        onClick={() =>
+                          runAction(
+                            draft.company.id,
+                            () =>
+                              cvApi.patch(
+                                `/outreach/companies/${draft.company.id}/contact`,
+                                {
+                                  contactEmail:
+                                    contactEdits[draft.company.id] ??
+                                    draft.company.contactEmail ??
+                                    "",
+                                },
+                              ),
+                            `Correo guardado para ${draft.company.companyName}.`,
+                          )
+                        }
+                        className="rounded border border-zinc-200 bg-white px-2.5 py-1 font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50"
+                      >
+                        Guardar correo
+                      </button>
+                    </div>
+
                     <div className="space-y-2">
                       <input
                         type="text"
@@ -649,6 +712,22 @@ export default function CvOutreachPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openInGmail(
+                            contactEdits[draft.company.id] ??
+                              draft.company.contactEmail ??
+                              "",
+                            draftEdit.subject,
+                            draftEdit.bodyText,
+                          )
+                        }
+                        className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-800 hover:bg-red-100"
+                        title="Abrir Gmail con destinatario, asunto y cuerpo listos para enviar"
+                      >
+                        Abrir en Gmail ↗
+                      </button>
                       {isPending && (
                         <>
                           <button
