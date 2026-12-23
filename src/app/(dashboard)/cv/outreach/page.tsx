@@ -123,6 +123,7 @@ export default function CvOutreachPage() {
   const [colSourceQuery, setColSourceQuery] = useState("local_colombia");
 
   const [discoverBusy, setDiscoverBusy] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
 
   const loadAll = useCallback(async () => {
     setError(null);
@@ -237,6 +238,35 @@ export default function CvOutreachPage() {
     }
   }
 
+  async function syncFromVacancies() {
+    setSyncBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await cvApi.post<{
+        scanned: number;
+        selected: number;
+        processed: Array<{ draftId: string | null }>;
+        skippedReasons: {
+          thirdPartyBoard: number;
+          confidentialCompany: number;
+          duplicateDomain: number;
+        };
+      }>("/outreach/sync-from-vacancies", { limit: 5 });
+      const created = res.processed.filter((p) => p.draftId).length;
+      setMessage(
+        `Sync desde Vacantes: ${res.selected} nuevas procesadas (${created} borradores en pending_review). Omitidas: ${res.skippedReasons.thirdPartyBoard} portales terceros, ${res.skippedReasons.duplicateDomain} duplicadas, ${res.skippedReasons.confidentialCompany} confidenciales.`,
+      );
+      await loadAll();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Error sincronizando desde vacantes",
+      );
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
   const globalSources = sources.filter((s) => s.scope === "global");
   const colombiaSources = sources.filter((s) => s.scope === "local_colombia");
   const pendingCount = stats?.draftsByStatus?.pending_review ?? 0;
@@ -262,7 +292,14 @@ export default function CvOutreachPage() {
           </p>
         </div>
         {stats && (
-          <div className="flex flex-wrap gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <button
+              disabled={syncBusy}
+              onClick={() => void syncFromVacancies()}
+              className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+            >
+              {syncBusy ? "Sincronizando…" : "Traer lote desde Vacantes"}
+            </button>
             <div className="rounded-xl border border-zinc-200 bg-white px-3 py-2">
               <div className="text-zinc-500">Cupo diario</div>
               <div className="text-sm font-bold text-zinc-900">
