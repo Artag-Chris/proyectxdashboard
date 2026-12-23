@@ -58,6 +58,12 @@ export interface OutreachCompanyItem {
   segment: OutreachSegment;
   detectedStack: string[];
   evidenceHooks: EvidenceHook[];
+  socialLinks?: Partial<
+    Record<
+      "linkedin" | "instagram" | "facebook" | "x" | "youtube" | "tiktok" | "github",
+      string
+    >
+  >;
   contactEmail: string | null;
   contactName: string | null;
   contactRole: string | null;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { cvApi } from "@/lib/cv-api";
+import { cvApi, getCvSession } from "@/lib/cv-api";
 import {
   APPROVAL_LABELS,
   COMPANY_STATUS_LABELS,
@@ -55,6 +55,47 @@ function ScoreChip({ score }: { score: number }) {
     <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${cls}`}>
       {score}
     </span>
+  );
+}
+
+function SocialBadges({
+  links,
+}: {
+  links?: OutreachCompanyItem["socialLinks"];
+}) {
+  if (!links) return <span className="text-zinc-400">—</span>;
+  const labels: Array<[string, string]> = [
+    ["linkedin", "LI"],
+    ["instagram", "IG"],
+    ["facebook", "FB"],
+    ["x", "X"],
+    ["youtube", "YT"],
+    ["tiktok", "TT"],
+    ["github", "GH"],
+  ];
+  const entries = labels
+    .map(([key, label]) => ({
+      key,
+      label,
+      url: links[key as keyof typeof links],
+    }))
+    .filter((e): e is { key: string; label: string; url: string } => Boolean(e.url));
+
+  if (entries.length === 0) return <span className="text-zinc-400">—</span>;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {entries.map((e) => (
+        <a
+          key={e.key}
+          href={e.url}
+          target="_blank"
+          rel="noreferrer"
+          className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-700 hover:border-emerald-400 hover:text-emerald-700"
+        >
+          {e.label}
+        </a>
+      ))}
+    </div>
   );
 }
 
@@ -238,6 +279,39 @@ export default function CvOutreachPage() {
     }
   }
 
+  async function downloadSocials(format: "json" | "csv", segment?: string) {
+    setError(null);
+    setMessage(null);
+    try {
+      const base = process.env.NEXT_PUBLIC_CV_API_URL || "http://localhost:3100/api";
+      const params = new URLSearchParams({ format, all: "true" });
+      if (segment) params.set("segment", segment);
+      const session = getCvSession();
+      const res = await fetch(`${base}/outreach/export/socials?${params.toString()}`, {
+        headers: session.accessToken
+          ? { Authorization: `Bearer ${session.accessToken}` }
+          : {},
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = segment
+        ? `outreach-socials-${segment}.${format}`
+        : `outreach-socials.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setMessage(`Exportado outreach-socials.${format} para social-harness.`);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Error exportando redes sociales",
+      );
+    }
+  }
+
   async function syncFromVacancies() {
     setSyncBusy(true);
     setError(null);
@@ -249,13 +323,14 @@ export default function CvOutreachPage() {
         processed: Array<{ draftId: string | null }>;
         skippedReasons: {
           thirdPartyBoard: number;
+          unresolvedDomain?: number;
           confidentialCompany: number;
           duplicateDomain: number;
         };
       }>("/outreach/sync-from-vacancies", { limit: 5 });
       const created = res.processed.filter((p) => p.draftId).length;
       setMessage(
-        `Sync desde Vacantes: ${res.selected} nuevas procesadas (${created} borradores en pending_review). Omitidas: ${res.skippedReasons.thirdPartyBoard} portales terceros, ${res.skippedReasons.duplicateDomain} duplicadas, ${res.skippedReasons.confidentialCompany} confidenciales.`,
+        `Sync desde Vacantes: ${res.selected} nuevas procesadas (${created} borradores en pending_review). Omitidas: ${res.skippedReasons.unresolvedDomain ?? 0} sin dominio resuelto, ${res.skippedReasons.duplicateDomain} duplicadas, ${res.skippedReasons.confidentialCompany} confidenciales (${res.skippedReasons.thirdPartyBoard} venían de portales terceros).`,
       );
       await loadAll();
     } catch (err) {
@@ -299,6 +374,20 @@ export default function CvOutreachPage() {
               className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
             >
               {syncBusy ? "Sincronizando…" : "Traer lote desde Vacantes"}
+            </button>
+            <button
+              onClick={() => void downloadSocials("json")}
+              className="rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
+              title="Descargar redes sociales en JSON para social-harness"
+            >
+              Redes JSON
+            </button>
+            <button
+              onClick={() => void downloadSocials("csv")}
+              className="rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
+              title="Descargar redes sociales en CSV para social-harness"
+            >
+              Redes CSV
             </button>
             <div className="rounded-xl border border-zinc-200 bg-white px-3 py-2">
               <div className="text-zinc-500">Cupo diario</div>
@@ -663,6 +752,7 @@ export default function CvOutreachPage() {
                   <th className="px-4 py-3">Región</th>
                   <th className="px-4 py-3">Score</th>
                   <th className="px-4 py-3">Contacto</th>
+                  <th className="px-4 py-3">Redes</th>
                   <th className="px-4 py-3">Estado</th>
                   <th className="px-4 py-3">Stack</th>
                 </tr>
@@ -671,7 +761,7 @@ export default function CvOutreachPage() {
                 {companies.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={8}
                       className="px-4 py-8 text-center text-zinc-400"
                     >
                       Aún no hay empresas registradas.
@@ -702,6 +792,9 @@ export default function CvOutreachPage() {
                       </td>
                       <td className="px-4 py-3 text-xs text-zinc-700">
                         {c.contactEmail ?? c.contactName ?? "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <SocialBadges links={c.socialLinks} />
                       </td>
                       <td className="px-4 py-3">
                         <span
@@ -1037,6 +1130,7 @@ export default function CvOutreachPage() {
                   <th className="px-4 py-3">Ciudad / Región</th>
                   <th className="px-4 py-3">Score</th>
                   <th className="px-4 py-3">Contacto</th>
+                  <th className="px-4 py-3">Redes</th>
                   <th className="px-4 py-3">Estado</th>
                   <th className="px-4 py-3">Stack</th>
                 </tr>
@@ -1045,7 +1139,7 @@ export default function CvOutreachPage() {
                 {localCompanies.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={7}
                       className="px-4 py-8 text-center text-zinc-400"
                     >
                       Aún no hay empresas de Local Colombia cargadas.
@@ -1073,6 +1167,9 @@ export default function CvOutreachPage() {
                       </td>
                       <td className="px-4 py-3 text-xs text-zinc-700">
                         {c.contactEmail ?? c.contactName ?? "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <SocialBadges links={c.socialLinks} />
                       </td>
                       <td className="px-4 py-3">
                         <span
