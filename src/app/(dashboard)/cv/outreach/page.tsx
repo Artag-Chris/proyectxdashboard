@@ -666,6 +666,25 @@ export default function CvOutreachPage() {
                           runAction(
                             draft.company.id,
                             () =>
+                              cvApi.post(
+                                `/outreach/companies/${draft.company.id}/find-email`,
+                                {},
+                              ),
+                            `Búsqueda automática de correo completada para ${draft.company.companyName}.`,
+                          )
+                        }
+                        className="rounded border border-sky-200 bg-sky-50 px-2.5 py-1 font-medium text-sky-800 hover:bg-sky-100 disabled:opacity-50"
+                        title="Buscar correo en contacto, política de datos (Ley 1581) y Serper"
+                      >
+                        Buscar correo
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === draft.company.id}
+                        onClick={() =>
+                          runAction(
+                            draft.company.id,
+                            () =>
                               cvApi.patch(
                                 `/outreach/companies/${draft.company.id}/contact`,
                                 {
